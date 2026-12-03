@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "skills": {
+    "laravel-plugin-discovery": {
+      "source": "affaan-m/ECC",
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "sourceType": "github",
+      "skillPath": "skills/laravel-plugin-discovery/SKILL.md",
+      "computedHash": "8e8685725c9d45dd46dd0d55e651ac71021de3d4920bea766ca06f7f6a0beb04"
+    },
+    "laravel-security": {
+      "source": "affaan-m/ECC",
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "sourceType": "github",
+      "skillPath": "skills/laravel-security/SKILL.md",
+      "computedHash": "76754b92b4dbe1d7de632944924e51196e2a35c6dcb85ec0b4ba4d13adc15af6"
+    },
+    "laravel-specialist": {
+      "source": "jeffallan/claude-skills",
+      "commit": "111c923e6f2dd4ce293265af55662f1c36deb823",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/laravel-specialist/SKILL.md",
+      "computedHash": "73b5e1dc7d92f052acf7ec86ceeb7c673d6f8a14213ac82553e8be66dbb24f8c"
+    }
+  }
+}

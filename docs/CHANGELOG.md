@@ -1,0 +1,213 @@
+# Changelog / Development Log
+
+Every task or code change MUST add an entry here (newest first). Copy the template.
+
+## Template
+
+```md
+## YYYY-MM-DD — <short title>
+
+**Type:** feature | fix | refactor | chore | docs
+**Skill(s) used:** laravel-specialist | laravel-security | laravel-plugin-discovery | none
+**Summary:** What changed and why.
+**Files:**
+- `path/to/file` — what changed
+**Validation:** commands run and results (migrate:status, route:list, tests, pint)
+**Follow-ups:** known gaps or next steps (or "none")
+```
+
+---
+
+## 2026-12-02 — Headless MCP server for the coding agent (`mcp:serve`)
+
+**Type:** feature
+**Skill(s) used:** none (no Laravel application code, routes, models, or migrations changed)
+**Summary:** Added a headless Model Context Protocol server so an AI coding agent (OpenCode)
+can inspect this project without pasting terminal output. It speaks JSON-RPC 2.0 over
+stdin/stdout, exposes seven tools (`project_info`, `routes`, `db_schema`, `migrations`,
+`log_tail`, `http_request`, `run_tests`), redacts credentials from every result, and caps
+output size. Tools are read-only by default; only `http_request` and `run_tests` mutate
+anything (network call, test run). The server is never routed and never listens on a port.
+
+**Files:**
+- `app/Mcp/Tool.php` — tool contract (name, description, schema, annotations, call)
+- `app/Mcp/JsonRpcServer.php` — protocol loop, `initialize`/`tools/list`/`tools/call`/`ping`
+- `app/Mcp/ToolRegistry.php` — default tool set
+- `app/Mcp/Support/{Redactor,Text,SchemaRows}.php` — credential scrubbing, bounded output, schema row mapping
+- `app/Mcp/Tools/{AbstractTool,ProjectInfoTool,RoutesTool,DatabaseSchemaTool,MigrationsTool,LogTailTool,HttpRequestTool,RunTestsTool}.php`
+- `app/Console/Commands/McpServeCommand.php` — `php artisan mcp:serve [--debug]`
+- `config/mcp.php` — `base_url`, `test_timeout`
+- `tests/Feature/Mcp/McpServerTest.php`, `tests/Unit/Mcp/{RedactorTest,SchemaRowsTest}.php`
+- `opencode.jsonc` — registers the `laravel` server (`type: local`, `cwd: .`, `protocol: legacy`)
+- `docs/mcp-server.md`, `docs/README.md`, `AGENTS.md` (§5.1), `.env.example`
+
+**Validation:**
+- `php artisan test` — 42 passed, 209 assertions
+- `php artisan test --filter=Mcp` — 17 passed, 102 assertions
+- `./vendor/bin/pint --test` — passed
+- End-to-end: `type input.jsonl | php artisan mcp:serve` returns the handshake, the tool list,
+  `project_info`, and a filtered `routes` payload with an empty stderr
+- Live MySQL: `db_schema` lists 11 tables and the `users` columns. This exposed a real bug —
+  MySQL returns `information_schema` columns in upper case unless every expression is aliased,
+  so `table_name` arrived as `TABLE_NAME` and the tool threw. Queries now alias every column,
+  and `SchemaRows::groupColumns()` is covered by a unit test.
+- OpenCode: `opencode mcp list` shows `laravel connected`; `project_info` and `routes` were
+  called successfully through the agent before the schema fix (restart the server to pick up
+  changes; a running stdio server holds the class it booted with).
+
+**Follow-ups:** none. `http_request` is limited to `MCP_BASE_URL`; add tools (e.g. `queue_status`)
+behind the same read-only default when the emulator work needs them.
+
+---
+
+## 2026-12-02 — Email verification on registration (Gmail SMTP)
+
+**Type:** feature
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** Email/password accounts must now verify their address before they can log in.
+Registration creates a one-time token, stores only its SHA-256 hash, and emails a
+verification link. Added public verify and resend endpoints, configured Laravel's mailer
+for Gmail SMTP using the existing `ADMIN_EMAIL` / `GOOGLE_APP_PASSWORD` variables, and
+gated login on `email_verified_at`. Google sign-in accounts remain pre-verified.
+
+**Files:**
+- `config/mail.php` — SMTP username/password/from fall back to `ADMIN_EMAIL` / `GOOGLE_APP_PASSWORD`
+- `config/auth.php` — `verification.expire` (`EMAIL_VERIFICATION_EXPIRE`, default 60 min)
+- `.env` / `.env.example` — Gmail SMTP host/port, credential fallbacks, expiry
+- `database/migrations/2026_12_02_000002_create_email_verification_tokens_table.php`
+- `app/Models/EmailVerificationToken.php` — token record (hashed token, expiry)
+- `app/Models/User.php` — `MustVerifyEmail`, `verificationTokens()`, custom notification hook
+- `app/Services/EmailVerificationService.php` — issue/revoke/verify tokens
+- `app/Notifications/VerifyEmailNotification.php` — verification email
+- `app/Http/Controllers/Api/Auth/{RegisterController,LoginController,VerifyEmailController,ResendVerificationController}.php`
+- `app/Http/Requests/Auth/ResendVerificationRequest.php`
+- `routes/api.php` — `GET /api/email/verify/{token}`, `POST /api/email/resend`
+- `tests/Feature/Api/Auth/{RegistrationTest,EmailVerificationTest}.php`
+- `docs/features/email-verification.md`, `docs/features/auth.md`, `docs/api.md`, `docs/README.md`
+
+**Validation:**
+- `php artisan migrate --force` — `email_verification_tokens` created
+- `php artisan route:list --path=api` — 7 routes (2 new)
+- `php artisan test` — 25 passed, 107 assertions
+- `./vendor/bin/pint --test` — passed
+- Live Gmail SMTP: test email delivered; verification mail renders (action URL built from `APP_URL`)
+
+**Follow-ups:** password reset, optional reminder email; consider an interstitial page if
+link scanners consume tokens.
+
+---
+
+## 2026-12-02 — Harden Google verification and document Postman testing
+
+**Type:** fix
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** A live check against Google showed the endpoint returned a raw `500` when the
+outbound HTTPS call failed (missing CA bundle on this machine). `GoogleTokenVerifier` now
+catches `ConnectionException` and returns a clean `503`, and a regression test covers it.
+Added a Postman walkthrough for `POST /api/auth/google` (how to mint a real Google ID
+token, request shape, and common error responses).
+
+**Files:**
+- `app/Services/GoogleTokenVerifier.php` — catch connection failures, return `503`
+- `tests/Feature/Api/Auth/GoogleAuthTest.php` — Google-outage test
+- `docs/features/auth.md` — Postman testing section, CA-bundle note, test list
+
+**Validation:**
+- `php artisan test` — 15 passed, 56 assertions
+- `./vendor/bin/pint --test` — passed
+- Live: bogus ID token → `422 {"errors":{"id_token":["The Google token is invalid or has expired."]}}`
+
+**Follow-ups:** none. Environment note (not in the repo): `curl.cainfo`/`openssl.cafile`
+point at `cacert.pem` so PHP can verify Google's TLS certificate.
+
+---
+
+## 2026-12-02 — Refactor auth to API-only (Sanctum + Google ID token)
+
+**Type:** refactor
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** Removed the incorrect Blade/session frontend and converted authentication to a
+stateless JSON API for the Android client. Added Laravel Sanctum personal access tokens.
+Google sign-in now verifies a Google **ID token** sent by the Android app instead of a
+browser redirect. This supersedes the web-session auth entry below.
+
+**Files:**
+- `composer.json` / `composer.lock` — added `laravel/sanctum`, removed `laravel/socialite`
+- `bootstrap/app.php` — registered `routes/api.php`
+- `routes/api.php` — register, login, Google, user, logout endpoints
+- `routes/web.php` — JSON status root only (no views)
+- `app/Models/User.php` — added `HasApiTokens`
+- `app/Http/Controllers/Api/Auth/*` — invokable API controllers
+- `app/Http/Requests/Auth/LoginRequest.php` — credential check without sessions
+- `app/Http/Requests/Auth/GoogleLoginRequest.php` — `id_token` validation
+- `app/Services/GoogleTokenVerifier.php` — tokeninfo verification (aud/iss/verified email)
+- `app/Http/Resources/UserResource.php`
+- `database/migrations/*_create_personal_access_tokens_table.php`
+- `tests/Feature/Api/Auth/*` — API auth tests
+- Removed: Blade views, web auth controllers, session-auth tests
+- Docs: `docs/features/auth.md`, `docs/api.md`, `docs/architecture.md`
+
+**Validation:**
+- `php artisan migrate --force` — `personal_access_tokens` created
+- `php artisan route:list --path=api` — 5 routes
+- `php artisan test` — 14 passed, 55 assertions
+- `./vendor/bin/pint --test` — passed
+
+**Follow-ups:** password reset, email verification, token expiry policy.
+
+---
+
+## 2026-12-02 — Email/password and Google authentication (superseded)
+
+> Superseded by the API-only refactor above. Kept for history.
+
+**Type:** feature
+**Skill(s) used:** laravel-specialist, laravel-security, laravel-plugin-discovery
+**Summary:** Added session-based email/password registration and login, plus Google OAuth
+via Laravel Socialite. Users can register, log in, log out, and continue with Google.
+Google accounts are linked by `google_id` or verified email.
+
+**Files:**
+- `composer.json` / `composer.lock` — added `laravel/socialite` (^5.33)
+- `config/services.php` — added `google` credentials block
+- `.env.example` — added `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
+- `database/migrations/2026_12_02_000001_add_google_id_to_users_table.php` — `google_id`, `avatar`
+- `app/Models/User.php` — `google_id`, `avatar` fillable
+- `app/Http/Requests/Auth/{RegisterRequest,LoginRequest}.php` — validation + rate limiting
+- `app/Http/Controllers/Auth/{RegisteredUserController,AuthenticatedSessionController,GoogleController}.php`
+- `routes/web.php` — auth, Google, dashboard, logout routes
+- `resources/views/{layouts/app,auth/login,auth/register,dashboard,welcome}.blade.php`
+- `tests/Feature/Auth/{RegistrationTest,AuthenticationTest,GoogleAuthTest}.php`
+- `tests/TestCase.php` — disable Vite in tests
+- `docs/features/auth.md` — feature documentation
+
+**Validation:**
+- `php artisan migrate --force` — `add_google_id_to_users_table` ran
+- `php artisan route:list` — 12 routes, auth + Google present
+- `php artisan test` — 15 passed, 48 assertions
+- `./vendor/bin/pint --test` — passed
+
+**Follow-ups:** API tokens (Sanctum) for the Android client; password reset; email verification.
+
+---
+
+## 2026-12-02 — Project bootstrap: environment, migrations, agent rules
+
+**Type:** chore / docs
+**Skill(s) used:** none (setup)
+**Summary:** Fixed the MySQL PDO driver so the app can connect, enabled the PHP
+extensions Laravel requires, ran the initial migrations, and added project
+documentation and agent rules.
+
+**Files:**
+- `php.ini` (scoop PHP) — enabled `pdo_mysql`, `mysqli`, `mbstring`, `curl`, `zip`,
+  `intl`; disabled broken `pdo_firebird`
+- `database/migrations/*` — ran `php artisan migrate` (users, sessions, cache, jobs)
+- `AGENTS.md` — added project scope and mandatory skill + documentation rules
+- `docs/` — added `README.md`, `project-scope.md`, `CHANGELOG.md`
+
+**Validation:**
+- `php artisan db:show` — MySQL 8.0.39 connected, `laravel_fitness_db`
+- `php artisan tinker` — `DB::table('sessions')->count()` succeeded
+
+**Follow-ups:** Build the fitness API (auth, activities, goals, analytics) for the Android client.

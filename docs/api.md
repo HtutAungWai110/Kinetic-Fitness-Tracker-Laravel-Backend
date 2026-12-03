@@ -1,0 +1,110 @@
+# API Reference
+
+JSON API for the Android fitness-tracking client. This backend serves **no HTML** and
+uses **no sessions**; authenticated requests send a Sanctum bearer token.
+
+## Conventions
+
+- Base path: `/api`
+- Format: JSON
+- Auth: `Authorization: Bearer <token>` (Laravel Sanctum)
+- Validation errors: `422` with `{ "message": "...", "errors": { "field": ["..."] } }`
+- Unauthenticated: `401`
+- Unverified email: `403` with `code: "email_not_verified"`
+
+## Endpoints
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| POST | `/api/auth/register` | — | Register with email + password (sends a verification email) |
+| POST | `/api/auth/login` | — | Log in with email + password |
+| POST | `/api/auth/google` | — | Exchange a Google ID token for an API token |
+| GET | `/api/auth/user` | Bearer | Current user |
+| POST | `/api/auth/logout` | Bearer | Revoke the current token |
+| GET | `/api/email/verify/{token}` | — | Verify an email address |
+| POST | `/api/email/resend` | — | Resend the verification link |
+
+### Auth payloads
+
+**Register**
+
+```json
+{ "name": "Test User", "email": "test@example.com", "password": "Password123", "password_confirmation": "Password123" }
+```
+
+`201 Created` — no API token until the email is verified:
+
+```json
+{
+  "message": "Account created. Check your email to verify your address.",
+  "user": { "id": 1, "name": "Test User", "email": "test@example.com", "avatar": null, "email_verified": false }
+}
+```
+
+**Login**
+
+```json
+{ "email": "test@example.com", "password": "Password123" }
+```
+
+Unverified account:
+
+```json
+{
+  "message": "Your email address is not verified. Check your inbox or request a new verification link.",
+  "code": "email_not_verified"
+}
+```
+
+**Google**
+
+```json
+{ "id_token": "<google-id-token>" }
+```
+
+**Token response** (login/google)
+
+```json
+{
+  "user": { "id": 1, "name": "Test User", "email": "test@example.com", "avatar": null, "email_verified": true },
+  "token": "1|plain-text-sanctum-token"
+}
+```
+
+**Current user**
+
+```json
+{ "user": { "id": 1, "name": "Test User", "email": "test@example.com", "avatar": null, "email_verified": true } }
+```
+
+**Logout**
+
+```json
+{ "message": "Logged out." }
+```
+
+### Email verification payloads
+
+**Verify** — `GET /api/email/verify/{token}` (the URL in the email):
+
+```json
+{
+  "message": "Email verified. You can now log in.",
+  "user": { "id": 1, "name": "Test User", "email": "test@example.com", "avatar": null, "email_verified": true }
+}
+```
+
+Invalid, expired, or already-used token → `422` with `errors.token`.
+
+**Resend**
+
+```json
+{ "email": "test@example.com" }
+```
+
+```json
+{ "message": "If that email address is registered, a new verification link has been sent." }
+```
+
+Detailed behaviour and security notes: [`features/auth.md`](features/auth.md) and
+[`features/email-verification.md`](features/email-verification.md).
