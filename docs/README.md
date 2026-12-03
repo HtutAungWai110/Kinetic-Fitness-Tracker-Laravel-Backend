@@ -14,6 +14,7 @@ documentation** — see the mandatory rule in [`../AGENTS.md`](../AGENTS.md).
 | [`mcp-server.md`](mcp-server.md) | Headless MCP server exposed to the coding agent |
 | [`features/`](features/) | One document per feature |
 | [`features/auth.md`](features/auth.md) | Email/password + Google authentication |
+| [`features/profile.md`](features/profile.md) | Date of birth, height, and weight profile |
 | [`features/email-verification.md`](features/email-verification.md) | Email verification tokens, mail setup |
 
 ## Rules

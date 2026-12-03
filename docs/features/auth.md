@@ -40,7 +40,7 @@ Email verification has its own endpoints and rules — see
 ```json
 {
   "message": "Account created. Check your email to verify your address.",
-  "user": { "id": 1, "name": "Test User", "email": "test@example.com", "avatar": null, "email_verified": false }
+  "user": { "id": 1, "name": "Test User", "email": "test@example.com", "avatar": null, "email_verified": false, "profile": null }
 }
 ```
 
@@ -75,7 +75,7 @@ are created with `email_verified_at` set and skip email verification.
 `Authorization: Bearer <token>` → `200 OK`:
 
 ```json
-{ "user": { "id": 1, "name": "Test User", "email": "test@example.com", "avatar": null, "email_verified": true } }
+{ "user": { "id": 1, "name": "Test User", "email": "test@example.com", "avatar": null, "email_verified": true, "profile": null } }
 ```
 
 Missing/invalid token → `401 Unauthorized`.
@@ -169,6 +169,9 @@ Each successful call creates a new `personal_access_tokens` row.
 | `email_verified_at` | Set for Google users |
 
 `personal_access_tokens` — Sanctum tokens (`user_id`, `name`, `token`, `abilities`, …).
+
+`user_profiles` — optional date of birth, height, and weight, one row per user. See
+[`profile.md`](profile.md).
 
 `email_verification_tokens` — one-time email verification tokens
 (`user_id`, `token_hash`, `expires_at`). See

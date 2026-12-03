@@ -9,6 +9,8 @@ use App\Http\Controllers\Api\Auth\RegisterController;
 use App\Http\Controllers\Api\Auth\ResendVerificationController;
 use App\Http\Controllers\Api\Auth\UserController;
 use App\Http\Controllers\Api\Auth\VerifyEmailController;
+use App\Http\Controllers\Api\Profile\ShowProfileController;
+use App\Http\Controllers\Api\Profile\UpdateProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function (): void {
@@ -20,6 +22,11 @@ Route::prefix('auth')->group(function (): void {
         Route::get('/user', UserController::class);
         Route::post('/logout', LogoutController::class);
     });
+});
+
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::get('/profile', ShowProfileController::class);
+    Route::match(['put', 'patch'], '/profile', UpdateProfileController::class);
 });
 
 Route::prefix('email')->group(function (): void {

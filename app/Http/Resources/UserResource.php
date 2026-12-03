@@ -20,6 +20,7 @@ final class UserResource extends JsonResource
             'email' => $this->email,
             'avatar' => $this->avatar,
             'email_verified' => $this->email_verified_at !== null,
+            'profile' => $this->profile !== null ? new UserProfileResource($this->profile) : null,
         ];
     }
 }

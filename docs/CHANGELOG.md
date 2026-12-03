@@ -18,7 +18,70 @@ Every task or code change MUST add an entry here (newest first). Copy the templa
 
 ---
 
-## 2026-12-03 — Repository README and MySQL env defaults
+## 2026-12-03 — Store date of birth instead of age
+
+**Type:** feature
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** Replaced the profile's static `age` column with `date_of_birth` so the value
+does not go stale. The API accepts `date_of_birth` as `YYYY-MM-DD`, rejects future dates and
+dates older than 120 years, and returns a read-only `age` computed from it in every profile
+response (including the `user` payload from the auth endpoints). Because the profile
+migration was added earlier the same day, had no rows, and had not been released, it was
+rolled back and the column replaced in place rather than adding a follow-up migration.
+
+**Files:**
+- `database/migrations/2026_12_03_000001_create_user_profiles_table.php` — `date` column
+- `app/Models/UserProfile.php` — fillable and `immutable_date` cast
+- `app/Http/Requests/Profile/UpdateProfileRequest.php` — date format/range validation
+- `app/Http/Resources/UserProfileResource.php` — `date_of_birth` plus derived `age`
+- `tests/Feature/Api/Profile/ProfileTest.php` — DOB payloads and an age-rollover test
+- `docs/features/profile.md`, `docs/api.md`, `README.md`, `docs/README.md`
+
+**Validation:**
+- `php artisan migrate:rollback --step=1` then `php artisan migrate --force` — table rebuilt
+  with `date_of_birth` (no rows existed)
+- `php artisan test` — 53 passed, 270 assertions
+- `./vendor/bin/pint` — passed
+- Live smoke test: create with DOB → `201` with derived `age`; `GET` → `200`; future
+  and malformed dates → `422`
+
+**Follow-ups:** none specific to this change; the existing profile follow-ups (weight unit,
+measurement history) still apply.
+
+
+**Type:** feature
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** Added a one-to-one `user_profiles` table so authenticated users can record
+age, height with an explicit unit (centimetres or inches), and weight in kilograms. New
+`GET` and `PUT/PATCH /api/profile` endpoints create or update the profile; the same data is
+embedded in the `user` payload returned by the auth endpoints. Height and its unit must be
+sent together, and height is range-checked against the selected unit (30–300 cm or
+12–120 in). Kept the profile in its own table rather than widening `users`, and whitelisted
+mass assignment through `#[Fillable]`.
+
+**Files:**
+- `database/migrations/2026_12_03_000001_create_user_profiles_table.php` — unique
+  `user_id`, nullable `age`/`height`/`weight`, `height_unit` enum
+- `app/Models/UserProfile.php` — casts and `user()` relationship
+- `app/Models/User.php` — `profile(): HasOne`
+- `app/Http/Requests/Profile/UpdateProfileRequest.php` — partial-update validation
+- `app/Http/Resources/UserProfileResource.php` — API shape
+- `app/Http/Controllers/Api/Profile/{ShowProfileController,UpdateProfileController}.php`
+- `routes/api.php` — `GET /api/profile`, `PUT|PATCH /api/profile` under `auth:sanctum`
+- `app/Http/Resources/UserResource.php` — embeds `profile` (null when absent)
+- `tests/Feature/Api/Profile/ProfileTest.php` — 10 tests
+- `docs/features/profile.md`, `docs/api.md`, `docs/features/auth.md`, `docs/README.md`,
+  `README.md`
+
+**Validation:**
+- `php artisan migrate --force` — `user_profiles` created (MySQL)
+- `php artisan route:list --path=api --except-vendor` — 9 routes (2 new)
+- `php artisan test` — 52 passed, 256 assertions
+- `./vendor/bin/pint` — clean after one auto-fix (`new UserProfile`)
+
+**Follow-ups:** store `date_of_birth` instead of a static age; add a weight unit if the
+Android UI offers pounds; add height/weight history for charts.
+
 
 **Type:** docs
 **Skill(s) used:** none (documentation and example configuration only)

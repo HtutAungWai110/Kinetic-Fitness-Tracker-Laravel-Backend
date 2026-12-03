@@ -20,6 +20,8 @@ views, and uses no cookie/session login. The Android app is built separately.
   issues a Sanctum token. No browser redirect or OAuth callback.
 - **Email verification** — registration sends a one-time link. Tokens are stored only as
   SHA-256 hashes, expire after 60 minutes (configurable), and are single-use.
+- **Body profile** — users record date of birth, height (cm or inches), and weight (kg);
+  age is derived from the date of birth.
 - **Bearer-token API** — stateless auth with Sanctum personal access tokens.
 - **Rate limiting** — throttled login, registration, verification, and resend endpoints.
 - **Agent tooling** — a local MCP server (`php artisan mcp:serve`) lets coding agents
@@ -151,6 +153,8 @@ Windows Firewall and enable cleartext HTTP for development in the Android app
 | `POST` | `/api/auth/google` | — | Exchange a Google ID token for an API token |
 | `GET` | `/api/auth/user` | Bearer | Return the authenticated user (use on app relaunch) |
 | `POST` | `/api/auth/logout` | Bearer | Revoke the current token |
+| `GET` | `/api/profile` | Bearer | Return date of birth, height, and weight |
+| `PUT/PATCH` | `/api/profile` | Bearer | Create or update the profile |
 | `GET` | `/api/email/verify/{token}` | — | Consume the emailed verification token |
 | `POST` | `/api/email/resend` | — | Send a new verification link |
 
@@ -192,6 +196,29 @@ The API is **stateless**. The Android app must persist the token securely
 (EncryptedSharedPreferences or Keystore-backed DataStore) and send it after a restart.
 There is no session cookie and no refresh endpoint.
 
+### Body profile
+
+Users record date of birth, height, and weight after registering:
+
+```http
+PUT /api/profile
+Authorization: Bearer 1|plain-text-token
+Content-Type: application/json
+Accept: application/json
+
+{ "date_of_birth": "1995-06-15", "height": 175.5, "height_unit": "cm", "weight": 72.4 }
+```
+
+```json
+{ "profile": { "date_of_birth": "1995-06-15", "age": 31, "height": 175.5, "height_unit": "cm", "weight": 72.4 } }
+```
+
+- `GET /api/profile` returns `{ "profile": null }` until something is saved.
+- `PATCH` accepts partial updates; `height` and `height_unit` go together.
+- `date_of_birth` is `YYYY-MM-DD` and cannot be in the future; `age` is derived and read-only.
+- Height is `30–300` cm or `12–120` in; weight is kilograms (`1–500`).
+- The profile is also embedded in the `user` object returned by the auth endpoints.
+
 ### Quick check with curl
 
 ```sh
@@ -223,16 +250,18 @@ Details, Gmail setup, and security notes:
 ```text
 app/
   Http/Controllers/Api/Auth/    Register, login, Google, logout, user, email verification
-  Http/Requests/Auth/           Form request validation
+  Http/Controllers/Api/Profile/ Show and update the body profile
+  Http/Requests/                Form request validation (auth, profile)
   Http/Resources/               JSON resources
-  Models/                       User, EmailVerificationToken
+  Models/                       User, UserProfile, EmailVerificationToken
   Services/                     Google token verification, email verification
   Notifications/                Verification email
   Mcp/                          Local MCP server for coding agents
 config/                         auth, mail, mcp, services
-database/migrations/            users, tokens, Sanctum, verification tokens
+database/migrations/            users, profiles, tokens, Sanctum, verification tokens
 routes/api.php                  All API endpoints
 tests/Feature/Api/Auth/         Auth + email verification tests
+tests/Feature/Api/Profile/      Profile tests
 tests/Feature/Mcp/              MCP server tests
 docs/                           API, feature, architecture docs
 ```
@@ -285,6 +314,7 @@ Configuration and OpenCode setup: [`docs/mcp-server.md`](docs/mcp-server.md).
 |----------|----------|
 | [`docs/api.md`](docs/api.md) | Endpoint reference and payloads |
 | [`docs/features/auth.md`](docs/features/auth.md) | Email/password, Google, token auth |
+| [`docs/features/profile.md`](docs/features/profile.md) | Date of birth, height (cm/in), and weight |
 | [`docs/features/email-verification.md`](docs/features/email-verification.md) | Verification flow, schema, Gmail setup |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture overview |
 | [`docs/mcp-server.md`](docs/mcp-server.md) | MCP server for coding agents |
