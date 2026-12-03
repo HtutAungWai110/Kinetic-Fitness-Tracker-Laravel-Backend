@@ -18,7 +18,31 @@ Every task or code change MUST add an entry here (newest first). Copy the templa
 
 ---
 
-## 2026-12-02 — Headless MCP server for the coding agent (`mcp:serve`)
+## 2026-12-03 — Repository README and MySQL env defaults
+
+**Type:** docs
+**Skill(s) used:** none (documentation and example configuration only)
+**Summary:** Replaced the stock Laravel README with a project README covering the Kinetic
+API: features, tech stack, setup (MySQL, Gmail SMTP, Google client ID), Android base URLs
+for the emulator and physical devices, the full endpoint table, the register → verify →
+login flow, token persistence on relaunch, testing/Pint commands, MCP tooling, and links to
+the docs. Also changed `.env.example` from the SQLite skeleton default to the MySQL
+database this project actually uses, so a fresh clone can follow the README without editing
+the connection block.
+
+**Files:**
+- `README.md` — rewritten for the Kinetic backend
+- `.env.example` — `DB_CONNECTION=mysql` with `laravel_fitness_db` defaults
+- `docs/CHANGELOG.md` — this entry
+
+**Validation:**
+- `php artisan test` — 42 passed, 209 assertions
+- `./vendor/bin/pint --test` — passed
+- `php artisan route:list --path=api --except-vendor` — 7 routes
+
+**Follow-ups:** add the workout, goal, and statistics endpoints described in
+`docs/project-scope.md`; document them in `docs/api.md` as they land.
+
 
 **Type:** feature
 **Skill(s) used:** none (no Laravel application code, routes, models, or migrations changed)
