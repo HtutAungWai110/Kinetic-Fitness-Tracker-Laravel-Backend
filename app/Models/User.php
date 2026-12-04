@@ -25,8 +25,6 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasApiTokens, HasFactory, MustVerifyEmailTrait, Notifiable;
 
     /**
-     * Get the attributes that should be cast.
-     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -38,8 +36,6 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * Age, height, and weight recorded by this user.
-     *
      * @return HasOne<UserProfile, $this>
      */
     public function profile(): HasOne
@@ -48,8 +44,30 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * One-time email verification tokens issued to this user.
-     *
+     * @return HasMany<UserCalorieGoal, $this>
+     */
+    public function calorieGoals(): HasMany
+    {
+        return $this->hasMany(UserCalorieGoal::class);
+    }
+
+    /**
+     * @return HasMany<DailyActivitySummary, $this>
+     */
+    public function dailyActivitySummaries(): HasMany
+    {
+        return $this->hasMany(DailyActivitySummary::class);
+    }
+
+    /**
+     * @return HasMany<ActivityLog, $this>
+     */
+    public function activityLogs(): HasMany
+    {
+        return $this->hasMany(ActivityLog::class);
+    }
+
+    /**
      * @return HasMany<EmailVerificationToken, $this>
      */
     public function verificationTokens(): HasMany
@@ -57,9 +75,6 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(EmailVerificationToken::class);
     }
 
-    /**
-     * Send the email verification link using our own token table.
-     */
     public function sendEmailVerificationNotification(): void
     {
         app(EmailVerificationService::class)->send($this);

@@ -23,6 +23,17 @@ uses **no sessions**; authenticated requests send a Sanctum bearer token.
 | POST | `/api/auth/logout` | Bearer | Revoke the current token |
 | GET | `/api/profile` | Bearer | Date of birth, height, and weight |
 | PUT/PATCH | `/api/profile` | Bearer | Create or update the profile |
+| GET | `/api/goals` | Bearer | List calorie goal rules |
+| GET | `/api/goals/resolved?date=YYYY-MM-DD` | Bearer | Active goal(s) for a date (precedence resolved) |
+| POST | `/api/goals` | Bearer | Create goal rule(s) |
+| GET | `/api/goals/{id}` | Bearer | Show a goal rule |
+| DELETE | `/api/goals/{id}` | Bearer | Delete a goal rule |
+| GET | `/api/activities` | Bearer | List activity logs (`?date=YYYY-MM-DD`) |
+| POST | `/api/activities` | Bearer | Log an activity (recomputes daily summary) |
+| GET | `/api/activities/{id}` | Bearer | Show an activity log |
+| PUT/PATCH | `/api/activities/{id}` | Bearer | Update an activity log (recomputes) |
+| DELETE | `/api/activities/{id}` | Bearer | Delete an activity log (recomputes) |
+| GET | `/api/analytics/daily?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD` | Bearer | Daily breakdown with goals/activities |
 | GET | `/api/email/verify/{token}` | — | Verify an email address |
 | POST | `/api/email/resend` | — | Resend the verification link |
 
@@ -126,6 +137,83 @@ from `date_of_birth`.
 
 Detailed behaviour: [`features/profile.md`](features/profile.md).
 
+### Calorie goal payloads
+
+**Create** — `POST /api/goals` (single or bulk weekday via `day_of_weeks`):
+
+```json
+{ "goal_type": "default", "calorie_target": 2000, "effective_from": "2026-12-01" }
+{ "goal_type": "weekday", "day_of_week": 1, "calorie_target": 1800, "effective_from": "2026-12-01" }
+{ "goal_type": "specific_date", "specific_date": "2026-12-25", "calorie_target": 2500, "effective_from": "2026-12-01" }
+```
+
+`201 Created`: `{ "goal": { "id": 1, "goal_type": "default", "day_of_week": null, "specific_date": null, "calorie_target": 2000, "effective_from": "2026-12-01", "effective_to": null, "created_at": "...", "updated_at": "..." } }`
+
+**Resolved** — `GET /api/goals/resolved?date=2026-12-04`:
+
+```json
+{ "date": "2026-12-04", "source_type": "specific_date", "goals": [ { "id": 3, "goal_type": "specific_date", "calorie_target": 1500, "...": "..." } ] }
+```
+
+Precedence: `specific_date` > `weekday` > `default`. Multiple goals per scope are allowed (tiered milestones). `effective_from`/`effective_to` preserve history.
+
+| Field | Rules |
+|-------|-------|
+| `goal_type` | required; `default`, `weekday`, or `specific_date` |
+| `day_of_week` | required for `weekday`; `0` (Sun) – `6` (Sat); prohibited otherwise |
+| `specific_date` | required for `specific_date`; `YYYY-MM-DD`; prohibited otherwise |
+| `calorie_target` | required integer, `1..50000` |
+| `effective_from` | optional `YYYY-MM-DD` (defaults to today) |
+| `effective_to` | optional `YYYY-MM-DD`, >= `effective_from` |
+
+### Activity log payloads
+
+**Create** — `POST /api/activities`:
+
+```json
+{
+  "activity_date": "2026-12-04",
+  "activity_type": "running",
+  "title": "Morning run",
+  "duration_minutes": 30,
+  "calories_burned": 320,
+  "metadata": { "distance_km": 5.2 },
+  "started_at": "2026-12-04T07:00:00Z",
+  "ended_at": "2026-12-04T07:30:00Z"
+}
+```
+
+`201 Created`: `{ "activity": { "id": 1, "daily_summary_id": 1, "activity_date": "2026-12-04", "activity_type": "running", "title": "Morning run", "duration_minutes": 30, "calories_burned": 320, "metadata": {"distance_km": 5.2}, "started_at": "...", "ended_at": "...", "created_at": "...", "updated_at": "..." } }`
+
+`PATCH /api/activities/{id}` updates fields; `DELETE /api/activities/{id}` returns `{ "message": "Activity log deleted." }`. Mutations recompute the day's total and goal achievement snapshots atomically.
+
+### Analytics payload
+
+**Daily breakdown** — `GET /api/analytics/daily?start_date=2026-12-01&end_date=2026-12-07` (max 90 days):
+
+```json
+{
+  "start_date": "2026-12-01",
+  "end_date": "2026-12-07",
+  "days": [
+    {
+      "activity_date": "2026-12-01",
+      "total_calories_burned": 600,
+      "goals": [
+        { "id": 10, "target_calories": 500, "source_type": "default", "achieved": true, "achieved_at": "2026-12-01T08:00:00.000000Z" }
+      ],
+      "activities": [
+        { "id": 1, "activity_type": "running", "title": "Run", "duration_minutes": 30, "calories_burned": 600, "metadata": null, "started_at": "2026-12-01T07:00:00.000000Z" }
+      ]
+    }
+  ]
+}
+```
+
+Days with no summary return `total_calories_burned: 0` and resolved goal targets (unachieved).
+
+Detailed behaviour: [`features/calorie-goals.md`](features/calorie-goals.md).
+
 ### Email verification payloads
 
 **Verify** — `GET /api/email/verify/{token}` (the URL in the email):
@@ -150,5 +238,6 @@ Invalid, expired, or already-used token → `422` with `errors.token`.
 ```
 
 Detailed behaviour and security notes: [`features/auth.md`](features/auth.md),
-[`features/profile.md`](features/profile.md), and
+[`features/profile.md`](features/profile.md),
+[`features/calorie-goals.md`](features/calorie-goals.md), and
 [`features/email-verification.md`](features/email-verification.md).

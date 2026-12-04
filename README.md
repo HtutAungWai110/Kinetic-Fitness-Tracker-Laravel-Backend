@@ -20,9 +20,11 @@ views, and uses no cookie/session login. The Android app is built separately.
   issues a Sanctum token. No browser redirect or OAuth callback.
 - **Email verification** — registration sends a one-time link. Tokens are stored only as
   SHA-256 hashes, expire after 60 minutes (configurable), and are single-use.
-- **Body profile** — users record date of birth, height (cm or inches), and weight (kg);
+- **Body profile** - users record date of birth, height (cm or inches), and weight (kg);
   age is derived from the date of birth.
-- **Bearer-token API** — stateless auth with Sanctum personal access tokens.
+- **Calorie goals & activity tracking** - default/weekday/specific-date calorie targets (with
+  precedence and history), activity logs, daily summaries, and goal-achievement snapshots.
+- **Bearer-token API** - stateless auth with Sanctum personal access tokens.
 - **Rate limiting** — throttled login, registration, verification, and resend endpoints.
 - **Agent tooling** — a local MCP server (`php artisan mcp:serve`) lets coding agents
   inspect routes, schema, logs, and run tests.
@@ -155,7 +157,12 @@ Windows Firewall and enable cleartext HTTP for development in the Android app
 | `POST` | `/api/auth/logout` | Bearer | Revoke the current token |
 | `GET` | `/api/profile` | Bearer | Return date of birth, height, and weight |
 | `PUT/PATCH` | `/api/profile` | Bearer | Create or update the profile |
-| `GET` | `/api/email/verify/{token}` | — | Consume the emailed verification token |
+| `GET/POST` | `/api/goals` | Bearer | List/create calorie goal rules |
+| `GET` | `/api/goals/resolved?date=YYYY-MM-DD` | Bearer | Active goal(s) for a date |
+| `GET/POST` | `/api/activities` | Bearer | List/log activities (`?date=` filter) |
+| `PATCH/DELETE` | `/api/activities/{id}` | Bearer | Update/delete an activity (recomputes day) |
+| `GET` | `/api/analytics/daily?start_date=&end_date=` | Bearer | Daily calories/goals/activities breakdown |
+| `GET` | `/api/email/verify/{token}` | - | Consume the emailed verification token |
 | `POST` | `/api/email/resend` | — | Send a new verification link |
 
 Full request/response shapes: [`docs/api.md`](docs/api.md).
@@ -249,21 +256,27 @@ Details, Gmail setup, and security notes:
 
 ```text
 app/
-  Http/Controllers/Api/Auth/    Register, login, Google, logout, user, email verification
-  Http/Controllers/Api/Profile/ Show and update the body profile
-  Http/Requests/                Form request validation (auth, profile)
-  Http/Resources/               JSON resources
-  Models/                       User, UserProfile, EmailVerificationToken
-  Services/                     Google token verification, email verification
-  Notifications/                Verification email
-  Mcp/                          Local MCP server for coding agents
-config/                         auth, mail, mcp, services
-database/migrations/            users, profiles, tokens, Sanctum, verification tokens
-routes/api.php                  All API endpoints
-tests/Feature/Api/Auth/         Auth + email verification tests
-tests/Feature/Api/Profile/      Profile tests
-tests/Feature/Mcp/              MCP server tests
-docs/                           API, feature, architecture docs
+  Http/Controllers/Api/Auth/       Register, login, Google, logout, user, email verification
+  Http/Controllers/Api/Profile/    Show and update the body profile
+  Http/Controllers/Api/Goal/       Calorie goal rules + resolved endpoint
+  Http/Controllers/Api/Activity/    Activity log CRUD (transactional)
+  Http/Controllers/Api/Analytics/   Daily analytics breakdown
+  Http/Requests/                   Form request validation (auth, profile, goals, activities)
+  Http/Resources/                  JSON resources
+  Models/                          User, UserProfile, UserCalorieGoal, DailyActivitySummary, DailyGoalEvaluation, ActivityLog, EmailVerificationToken
+  Services/                        Google token verification, email verification, calorie goal/activity service
+  Notifications/                   Verification email
+  Mcp/                             Local MCP server for coding agents
+config/                            auth, mail, mcp, services
+database/migrations/               users, profiles, goals, daily summaries/evaluations, activity logs, tokens
+routes/api.php                     All API endpoints
+tests/Feature/Api/Auth/            Auth + email verification tests
+tests/Feature/Api/Profile/         Profile tests
+tests/Feature/Api/Goal/            Calorie goal rule tests
+tests/Feature/Api/Activity/        Activity log + snapshot tests
+tests/Feature/Api/Analytics/       Daily analytics tests
+tests/Feature/Mcp/                 MCP server tests
+docs/                              API, feature, architecture docs
 ```
 
 ---
@@ -315,6 +328,7 @@ Configuration and OpenCode setup: [`docs/mcp-server.md`](docs/mcp-server.md).
 | [`docs/api.md`](docs/api.md) | Endpoint reference and payloads |
 | [`docs/features/auth.md`](docs/features/auth.md) | Email/password, Google, token auth |
 | [`docs/features/profile.md`](docs/features/profile.md) | Date of birth, height (cm/in), and weight |
+| [`docs/features/calorie-goals.md`](docs/features/calorie-goals.md) | Calorie goals, daily summaries, activity logs, analytics |
 | [`docs/features/email-verification.md`](docs/features/email-verification.md) | Verification flow, schema, Gmail setup |
 | [`docs/architecture.md`](docs/architecture.md) | Architecture overview |
 | [`docs/mcp-server.md`](docs/mcp-server.md) | MCP server for coding agents |

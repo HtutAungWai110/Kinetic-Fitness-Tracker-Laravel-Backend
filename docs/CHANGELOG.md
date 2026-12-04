@@ -18,7 +18,48 @@ Every task or code change MUST add an entry here (newest first). Copy the templa
 
 ---
 
-## 2026-12-03 — Store date of birth instead of age
+## 2026-12-04 - Calorie goals, daily summaries, activity logs, analytics
+
+**Type:** feature
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** Implemented a flexible calorie-burn goal and daily activity tracking system
+(MySQL/Laravel adaptation of the requested spec). Goal rules support `default`, `weekday`
+(`0=Sun..6=Sat`), and `specific_date` scopes with `effective_from/effective_to` history,
+multiple tiered targets per scope, and precedence `specific_date > weekday > default`.
+Activity log mutations run in DB transactions: ensure/create the day summary, seed goal
+snapshots once, insert/update/delete the log, recompute `total_calories_burned` via `SUM`,
+and re-evaluate `achieved`/`achieved_at` (reset when dropping below target). Daily
+analytics returns an inclusive date range with goals/activities (no cartesian join).
+**Files:**
+- `database/migrations/2026_12_04_161500_create_user_calorie_goals_table.php`
+- `database/migrations/2026_12_04_161501_create_daily_activity_summaries_table.php`
+- `database/migrations/2026_12_04_161502_create_daily_goal_evaluations_table.php`
+- `database/migrations/2026_12_04_161503_create_activity_logs_table.php`
+- `app/Models/UserCalorieGoal.php`, `DailyActivitySummary.php`, `DailyGoalEvaluation.php`, `ActivityLog.php`
+- `app/Services/CalorieGoalService.php` - resolution, seeding, transactional recompute
+- `app/Http/Controllers/Api/Goal/*`, `Activity/ActivityLogController.php`, `Analytics/DailyAnalyticsController.php`
+- `app/Http/Requests/Goal/StoreCalorieGoalRequest.php`, `Activity/*Request.php`
+- `app/Http/Resources/*` for goals/activities/evaluations
+- `routes/api.php` - `/api/goals*`, `/api/activities*`, `/api/analytics/daily`
+- `tests/Feature/Api/Goal/CalorieGoalTest.php`
+- `tests/Feature/Api/Activity/ActivityLogTest.php`
+- `tests/Feature/Api/Analytics/DailyAnalyticsTest.php`
+- `docs/features/calorie-goals.md`, `docs/api.md`, `docs/README.md`, `README.md`
+**Validation:**
+- `php artisan migrate --force` - 4 new migrations DONE (MySQL)
+- `php artisan route:list --path=api --except-vendor` - 20 routes (goals/activities/analytics present)
+- `php artisan test --filter=CalorieGoalTest` - 4 passed
+- `php artisan test --filter=ActivityLogTest` - 5 passed
+- `php artisan test --filter=DailyAnalyticsTest` - 2 passed
+- `php artisan test` - 64 passed, 374 assertions
+- `./vendor/bin/pint --test` - passed
+**Follow-ups:** end-of-day finalization job; goal update/end-date API endpoint; optional DB CHECK constraints; row locking for high-concurrency summary creation.
+
+(removed — superseded by the entry above)
+
+---
+
+## 2026-12-03 - Store date of birth instead of age
 
 **Type:** feature
 **Skill(s) used:** laravel-specialist, laravel-security
