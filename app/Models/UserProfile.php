@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\BiologicalSex;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'date_of_birth', 'height', 'height_unit', 'weight'])]
+#[Fillable(['user_id', 'date_of_birth', 'height', 'height_unit', 'weight', 'biological_sex'])]
 final class UserProfile extends Model
 {
     /**
@@ -20,6 +21,7 @@ final class UserProfile extends Model
             'date_of_birth' => 'immutable_date',
             'height' => 'float',
             'weight' => 'float',
+            'biological_sex' => BiologicalSex::class,
         ];
     }
 

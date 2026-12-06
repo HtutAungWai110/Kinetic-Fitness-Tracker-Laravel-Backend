@@ -20,6 +20,7 @@ final class UserProfileResource extends JsonResource
             'height' => $this->height,
             'height_unit' => $this->height_unit,
             'weight' => $this->weight,
+            'biological_sex' => $this->biological_sex?->value,
         ];
     }
 }

@@ -68,6 +68,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * @return HasMany<UserRoutineItem, $this>
+     */
+    public function routineItems(): HasMany
+    {
+        return $this->hasMany(UserRoutineItem::class);
+    }
+
+    /**
      * @return HasMany<EmailVerificationToken, $this>
      */
     public function verificationTokens(): HasMany

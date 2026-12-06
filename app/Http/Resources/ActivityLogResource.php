@@ -22,6 +22,8 @@ final class ActivityLogResource extends JsonResource
             'title' => $this->title,
             'duration_minutes' => $this->duration_minutes,
             'calories_burned' => $this->calories_burned,
+            'met_value' => $this->met_value,
+            'intensity' => $this->intensity,
             'metadata' => $this->metadata,
             'started_at' => $this->started_at?->toISOString(),
             'ended_at' => $this->ended_at?->toISOString(),

@@ -18,6 +18,89 @@ Every task or code change MUST add an entry here (newest first). Copy the templa
 
 ---
 
+## 2026-12-06 - Update goal without duplicating today's evaluation
+
+**Type:** fix
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** Added PATCH/PUT /api/goals/{goal} to update calorie goal rules. When the updated goal applies to today's non-finalized daily summary, the service updates the existing daily_goal_evaluation snapshot row (matched by goal_rule_id/old target) instead of creating a duplicate row, then recomputes achieved/achieved_at from the current total.
+**Files:**
+- pp/Http/Controllers/Api/Goal/CalorieGoalController.php - update action
+- pp/Http/Requests/Goal/UpdateCalorieGoalRequest.php - validation
+- pp/Services/CalorieGoalService.php - updateGoal + syncUpdatedGoalToToday
+- outes/api.php - goals update route
+- 	ests/Feature/Api/Goal/CalorieGoalTest.php - regression coverage
+- docs/api.md, docs/features/calorie-goals.md, docs/CHANGELOG.md
+**Validation:**
+- php artisan test --filter=CalorieGoalTest - 5 passed
+- ./vendor/bin/pint --test - pending
+**Follow-ups:** existing duplicate evaluation rows created before this fix need one-off cleanup if present
+
+---
+## 2026-12-05 - Personalized weekday routine shortcuts
+
+**Type:** feature
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** Added a personalization table for weekly routine plans. Users can save
+per-weekday activity shortcuts (e.g. Monday: running + cycling + swimming) with
+activity type, title, duration, intensity, metadata, optional calorie preset, and
+sort order. Shortcuts can be logged as real activities in one request, reusing the
+calorie engine and transactional daily summary/goal recomputation.
+**Files:**
+- `database/migrations/2026_12_05_065531_create_user_routine_items_table.php`
+- `app/Models/UserRoutineItem.php`, `app/Models/User.php` (routineItems relation)
+- `app/Http/Controllers/Api/Routine/RoutineItemController.php`
+- `app/Http/Requests/Routine/StoreRoutineItemRequest.php`, `UpdateRoutineItemRequest.php`, `LogRoutineItemRequest.php`
+- `app/Http/Resources/UserRoutineItemResource.php`
+- `routes/api.php` - `/api/routines` CRUD + `/api/routines/{routine}/log`
+- `tests/Feature/Api/Routine/RoutineItemTest.php`
+- `docs/api.md`, `docs/README.md`, `docs/features/routines.md`, `README.md`
+**Validation:**
+- `php artisan test --filter=RoutineItemTest` - 3 passed
+- `php artisan route:list --path=api --except-vendor` - routines routes present
+**Follow-ups:** run `php artisan migrate` on MySQL; consider a bulk "replace day plan" endpoint for the Android UI.
+
+## 2026-12-05 - Calorie calculation engine and activity catalog
+
+**Type:** feature
+**Skill(s) used:** laravel-specialist, laravel-security
+**Summary:** Added a deterministic calorie-burn engine and a 10-activity catalog
+(walking, running, cycling, swimming, strength_training, hiit, jump_rope, rowing,
+elliptical, yoga) with low/medium/high intensity tiers, metadata-driven MET
+resolution (speed/pace derived from distance + duration, watts, stroke, steps,
+work/rest ratio, yoga style), and a safe MET clamp (1.0–20.0). Default formula:
+`calories_burned = round(met_value * weight_kg * duration_minutes / 60)`. Optional
+Mifflin-St Jeor BMR-adjusted mode is available behind `CALORIE_BMR_MODE=false`.
+`snapshotted `met_value` and `intensity` on `activity_logs` so later profile weight
+changes do not mutate history. `POST/PATCH /api/activities` compute server-side when
+`calories_burned` is omitted or `recalculate: true`; explicit client calories remain
+authoritative but MET is still recorded. Log write + daily summary rollup (`SUM`) +
+goal evaluation recomputation run in one DB transaction. Added `GET /api/activities/catalog`
+for client forms. Added nullable `biological_sex` to `user_profiles` for future BMR mode.
+**Files:**
+- `app/Enums/ActivityType.php`, `app/Enums/BiologicalSex.php` - activity/sex enums
+- `app/Services/Calories/*` - catalog, MET resolver, calculator, biometrics, result/value objects
+- `app/Services/CalorieGoalService.php` - transactional compute + recompute on create/update/delete
+- `app/Http/Controllers/Api/Activity/ActivityCatalogController.php` - catalog endpoint
+- `app/Http/Controllers/Api/Activity/ActivityLogController.php` - passes user into update
+- `app/Http/Requests/Activity/StoreActivityLogRequest.php`, `UpdateActivityLogRequest.php` - enum + metadata validation
+- `app/Rules/ActivityMetadata.php` - per-activity metadata schema validation
+- `app/Models/ActivityLog.php`, `app/Models/UserProfile.php` - fillable/casts
+- `app/Http/Resources/ActivityLogResource.php`, `UserProfileResource.php` - expose met/intensity/sex
+- `database/migrations/2026_12_05_000001_add_calculation_fields_to_activity_logs_table.php`
+- `database/migrations/2026_12_05_000002_add_biological_sex_to_user_profiles_table.php`
+- `routes/api.php`, `config/calories.php`, `app/Providers/AppServiceProvider.php`
+- `tests/Unit/Services/Calories/CalorieCalculatorTest.php` - 10 activities x low/medium/high + derivation/clamp
+- `tests/Feature/Api/Activity/CalorieCalculationTest.php` - API compute, derived speed/pace, weight immutability, edit/delete recompute, catalog
+- `docs/api.md`, `docs/features/calorie-goals.md`, `docs/CHANGELOG.md`
+**Validation:**
+- `php -l` on changed PHP files - no syntax errors
+- `php artisan route:list --path=api --except-vendor` - 21 routes incl. `GET api/activities/catalog`
+- `php artisan test --testsuite=Unit --filter=CalorieCalculatorTest` - 36 passed
+- `php artisan test --filter=CalorieCalculationTest` - 38 passed
+- `php artisan test` - 138 passed, 720 assertions
+- `./vendor/bin/pint --test` - not run (see follow-ups)
+**Follow-ups:** run `./vendor/bin/pint --test` and `php artisan migrate` in a MySQL env; add a real BMR-mode feature/integration test when product picks the default; consider persisting `calorie_source`/formula metadata if auditability is needed.
+
 ## 2026-12-04 - Calorie goals, daily summaries, activity logs, analytics
 
 **Type:** feature

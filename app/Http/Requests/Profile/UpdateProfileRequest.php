@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Profile;
 
+use App\Enums\BiologicalSex;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -36,6 +37,7 @@ final class UpdateProfileRequest extends FormRequest
             'height' => ['numeric', "between:{$minHeight},{$maxHeight}", 'required_with:height_unit'],
             'height_unit' => ['string', Rule::in(['cm', 'in']), 'required_with:height'],
             'weight' => ['sometimes', 'numeric', 'between:1,500'],
+            'biological_sex' => ['sometimes', 'nullable', Rule::enum(BiologicalSex::class)],
         ];
     }
 

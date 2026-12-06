@@ -55,7 +55,7 @@ final class ActivityLogController extends Controller
     {
         $this->authorizeOwnership($request, $activity);
 
-        $log = $this->service->updateActivity($activity, $request->validated());
+        $log = $this->service->updateActivity($request->user(), $activity, $request->validated());
 
         return response()->json([
             'activity' => new ActivityLogResource($log),

@@ -4,17 +4,30 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\ActivityType;
 use App\Models\ActivityLog;
 use App\Models\DailyActivitySummary;
 use App\Models\DailyGoalEvaluation;
 use App\Models\User;
 use App\Models\UserCalorieGoal;
+use App\Services\Calories\ActivityCatalog;
+use App\Services\Calories\CalorieCalculator;
+use App\Services\Calories\MissingWeightException;
+use App\Services\Calories\UserBiometricsProvider;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final class CalorieGoalService
 {
+    public function __construct(
+        private readonly ActivityCatalog $catalog,
+        private readonly CalorieCalculator $calculator,
+        private readonly UserBiometricsProvider $biometrics,
+    ) {}
+
     /**
      * @return Collection<int, UserCalorieGoal>
      */
@@ -71,6 +84,25 @@ final class CalorieGoalService
         });
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateGoal(UserCalorieGoal $goal, array $data, ?Carbon $today = null): UserCalorieGoal
+    {
+        return DB::transaction(function () use ($goal, $data, $today): UserCalorieGoal {
+            $today ??= now();
+            $oldTarget = (int) $goal->calorie_target;
+            $oldGoalType = (string) $goal->goal_type;
+
+            $goal->fill($data);
+            $goal->save();
+
+            $this->syncUpdatedGoalToToday($goal, $oldTarget, $oldGoalType, $today);
+
+            return $goal->fresh();
+        });
+    }
+
     public function attachGoalToTodayIfApplicable(User $user, UserCalorieGoal $goal, ?Carbon $today = null): void
     {
         $today ??= now();
@@ -117,6 +149,75 @@ final class CalorieGoalService
         $this->recomputeSummary($summary->fresh());
     }
 
+    private function syncUpdatedGoalToToday(UserCalorieGoal $goal, int $oldTarget, string $oldGoalType, Carbon $today): void
+    {
+        if (! $this->goalAppliesToDate($goal, $today)) {
+            return;
+        }
+
+        $summary = DailyActivitySummary::query()
+            ->where('user_id', $goal->user_id)
+            ->whereDate('activity_date', $today->toDateString())
+            ->first();
+
+        if ($summary === null || $summary->is_finalized) {
+            return;
+        }
+
+        $evaluation = $summary->goalEvaluations()
+            ->where('goal_rule_id', $goal->id)
+            ->first();
+
+        if ($evaluation === null) {
+            $evaluation = $summary->goalEvaluations()
+                ->where('target_calories_snapshot', $oldTarget)
+                ->where('goal_source_type', $oldGoalType)
+                ->first();
+        }
+
+        if ($evaluation === null) {
+            $this->attachGoalToTodayIfApplicable($goal->user, $goal, $today);
+
+            return;
+        }
+
+        $newTarget = (int) $goal->calorie_target;
+
+        if ((int) $evaluation->target_calories_snapshot === $newTarget) {
+            $evaluation->forceFill([
+                'goal_rule_id' => $goal->id,
+                'goal_source_type' => $goal->goal_type,
+            ])->save();
+            $this->recomputeSummary($summary->fresh());
+
+            return;
+        }
+
+        $conflicting = $summary->goalEvaluations()
+            ->where('target_calories_snapshot', $newTarget)
+            ->where('id', '!=', $evaluation->id)
+            ->first();
+
+        if ($conflicting !== null) {
+            $conflicting->forceFill([
+                'goal_rule_id' => $goal->id,
+                'goal_source_type' => $goal->goal_type,
+            ])->save();
+            $evaluation->delete();
+            $this->recomputeSummary($summary->fresh());
+
+            return;
+        }
+
+        $evaluation->forceFill([
+            'goal_rule_id' => $goal->id,
+            'target_calories_snapshot' => $newTarget,
+            'goal_source_type' => $goal->goal_type,
+        ])->save();
+
+        $this->recomputeSummary($summary->fresh());
+    }
+
     public function goalAppliesToDate(UserCalorieGoal $goal, Carbon $date): bool
     {
         $day = $date->toDateString();
@@ -146,10 +247,11 @@ final class CalorieGoalService
             $date = Carbon::parse((string) $data['activity_date'])->startOfDay();
             $summary = $this->ensureSummaryForDate($user, $date);
 
-            $log = new ActivityLog($data);
+            $log = new ActivityLog(Arr::except($data, ['recalculate']));
             $log->user_id = $user->id;
             $log->daily_summary_id = $summary->id;
             $log->activity_date = $date->toDateString();
+            $this->applyCalorieCalculation($user, $log, $data);
             $log->save();
 
             $this->recomputeSummary($summary);
@@ -161,18 +263,18 @@ final class CalorieGoalService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function updateActivity(ActivityLog $log, array $data): ActivityLog
+    public function updateActivity(User $user, ActivityLog $log, array $data): ActivityLog
     {
-        return DB::transaction(function () use ($log, $data): ActivityLog {
+        return DB::transaction(function () use ($user, $log, $data): ActivityLog {
             $oldSummary = $log->dailySummary;
             $newDate = Carbon::parse((string) ($data['activity_date'] ?? $log->activity_date->toDateString()))->startOfDay();
-            $user = $log->user;
 
             $newSummary = $oldSummary->activity_date->toDateString() === $newDate->toDateString()
                 ? $oldSummary
                 : $this->ensureSummaryForDate($user, $newDate);
 
-            $log->fill($data);
+            $log->fill(Arr::except($data, ['recalculate']));
+            $this->applyCalorieCalculation($user, $log, $data);
             $log->activity_date = $newDate->toDateString();
             $log->daily_summary_id = $newSummary->id;
             $log->save();
@@ -193,6 +295,68 @@ final class CalorieGoalService
             $log->delete();
             $this->recomputeSummary($summary->fresh());
         });
+    }
+
+    /**
+     * Resolve and snapshot the MET value, intensity tier, and calorie figure.
+     *
+     * The log is recalculated on create and whenever an input that feeds the
+     * formula changes. A title-only edit leaves the snapshot untouched, so a
+     * later profile weight change can never rewrite past workouts. Client
+     * calories stay authoritative unless `recalculate` is requested.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function applyCalorieCalculation(User $user, ActivityLog $log, array $data): void
+    {
+        $recalculate = (bool) ($data['recalculate'] ?? false);
+
+        $inputsChanged = $recalculate
+            || array_key_exists('activity_type', $data)
+            || array_key_exists('duration_minutes', $data)
+            || array_key_exists('intensity', $data)
+            || array_key_exists('metadata', $data);
+
+        if (! $inputsChanged) {
+            return;
+        }
+
+        $type = ActivityType::tryFrom((string) $log->activity_type);
+
+        if ($type === null) {
+            throw ValidationException::withMessages([
+                'activity_type' => 'The selected activity type is not supported.',
+            ]);
+        }
+
+        $typeChanged = array_key_exists('activity_type', $data)
+            && $data['activity_type'] !== $log->getOriginal('activity_type');
+
+        $intensity = array_key_exists('intensity', $data)
+            ? $data['intensity']
+            : ($typeChanged ? null : $log->intensity);
+
+        try {
+            $result = $this->calculator->calculate(
+                definition: $this->catalog->definition($type),
+                biometrics: $this->biometrics->forUser($user),
+                durationMinutes: (int) $log->duration_minutes,
+                intensity: is_string($intensity) ? $intensity : null,
+                metadata: is_array($log->metadata) ? $log->metadata : [],
+                authoritativeCalories: is_numeric($data['calories_burned'] ?? null)
+                    ? (int) $data['calories_burned']
+                    : null,
+                recalculate: $recalculate,
+            );
+        } catch (MissingWeightException) {
+            throw ValidationException::withMessages([
+                'calories_burned' => 'Add your body weight to your profile, or send calories_burned explicitly.',
+            ]);
+        }
+
+        $log->met_value = $result->metValue;
+        $log->intensity = $result->intensity;
+        $log->calories_burned = $result->caloriesBurned;
     }
 
     public function ensureSummaryForDate(User $user, Carbon $date): DailyActivitySummary

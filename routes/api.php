@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Activity\ActivityCatalogController;
 use App\Http\Controllers\Api\Activity\ActivityLogController;
 use App\Http\Controllers\Api\Analytics\DailyAnalyticsController;
 use App\Http\Controllers\Api\Auth\GoogleController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\Goal\CalorieGoalController;
 use App\Http\Controllers\Api\Goal\ResolvedCalorieGoalController;
 use App\Http\Controllers\Api\Profile\ShowProfileController;
 use App\Http\Controllers\Api\Profile\UpdateProfileController;
+use App\Http\Controllers\Api\Routine\RoutineItemController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function (): void {
@@ -33,9 +35,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::match(['put', 'patch'], '/profile', UpdateProfileController::class);
 
     Route::get('/goals/resolved', ResolvedCalorieGoalController::class);
-    Route::apiResource('goals', CalorieGoalController::class)->only(['index', 'store', 'show', 'destroy']);
+    Route::apiResource('goals', CalorieGoalController::class)->only(['index', 'store', 'show', 'update', 'destroy']);
 
+    Route::get('/activities/catalog', ActivityCatalogController::class);
     Route::apiResource('activities', ActivityLogController::class);
+
+    Route::post('/routines/{routine}/log', [RoutineItemController::class, 'log']);
+    Route::apiResource('routines', RoutineItemController::class);
 
     Route::get('/analytics/daily', DailyAnalyticsController::class);
 });

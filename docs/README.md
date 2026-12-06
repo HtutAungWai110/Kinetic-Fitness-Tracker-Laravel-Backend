@@ -16,6 +16,7 @@ documentation** — see the mandatory rule in [`../AGENTS.md`](../AGENTS.md).
 | [`features/auth.md`](features/auth.md) | Email/password + Google authentication |
 | [`features/profile.md`](features/profile.md) | Date of birth, height, and weight profile |
 | [`features/calorie-goals.md`](features/calorie-goals.md) | Calorie goals, daily summaries, activity logs, analytics |
+| [`features/routines.md`](features/routines.md) | Personalized weekday routine shortcuts |
 | [`features/email-verification.md`](features/email-verification.md) | Email verification tokens, mail setup |
 
 ## Rules

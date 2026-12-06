@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Goal;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Goal\StoreCalorieGoalRequest;
+use App\Http\Requests\Goal\UpdateCalorieGoalRequest;
 use App\Http\Resources\CalorieGoalResource;
 use App\Models\UserCalorieGoal;
 use App\Services\CalorieGoalService;
@@ -76,6 +77,17 @@ final class CalorieGoalController extends Controller
 
         return response()->json([
             'goal' => new CalorieGoalResource($goal),
+        ]);
+    }
+
+    public function update(UpdateCalorieGoalRequest $request, UserCalorieGoal $goal): JsonResponse
+    {
+        $this->authorizeOwnership($request, $goal);
+
+        $updated = $this->service->updateGoal($goal, $request->validated());
+
+        return response()->json([
+            'goal' => new CalorieGoalResource($updated),
         ]);
     }
 

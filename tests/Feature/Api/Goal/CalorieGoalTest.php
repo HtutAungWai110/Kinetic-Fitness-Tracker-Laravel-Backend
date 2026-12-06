@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api\Goal;
 
+use App\Models\DailyActivitySummary;
 use App\Models\User;
+use App\Models\UserCalorieGoal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 final class CalorieGoalTest extends TestCase
@@ -140,5 +143,61 @@ final class CalorieGoalTest extends TestCase
             'calorie_target' => 0,
             'effective_from' => '2026-12-01',
         ])->assertUnprocessable()->assertJsonValidationErrors('calorie_target');
+    }
+
+    public function test_updating_todays_goal_updates_existing_evaluation_row(): void
+    {
+        Carbon::setTestNow('2026-12-06 09:00:00');
+
+        $user = User::factory()->create();
+        $headers = $this->authHeaders($user);
+
+        $goal = $user->calorieGoals()->create([
+            'goal_type' => UserCalorieGoal::TYPE_DEFAULT,
+            'calorie_target' => 1200,
+            'effective_from' => '2026-12-01',
+        ]);
+
+        $summary = DailyActivitySummary::query()->create([
+            'user_id' => $user->id,
+            'activity_date' => '2026-12-06',
+            'total_calories_burned' => 1250,
+            'is_finalized' => false,
+        ]);
+        $summary->activityLogs()->create([
+            'user_id' => $user->id,
+            'activity_date' => '2026-12-06',
+            'activity_type' => 'walking',
+            'title' => 'Walk',
+            'duration_minutes' => 60,
+            'calories_burned' => 1250,
+        ]);
+        $evaluation = $summary->goalEvaluations()->create([
+            'goal_rule_id' => $goal->id,
+            'target_calories_snapshot' => 1200,
+            'goal_source_type' => $goal->goal_type,
+            'achieved' => true,
+            'achieved_at' => now(),
+        ]);
+
+        $this->withHeaders($headers)->patchJson("/api/goals/{$goal->id}", [
+            'calorie_target' => 1300,
+        ])->assertOk()->assertJsonPath('goal.calorie_target', 1300);
+
+        $this->assertDatabaseCount('daily_goal_evaluations', 1);
+        $evaluation->refresh();
+        $this->assertSame(1300, $evaluation->target_calories_snapshot);
+        $this->assertFalse($evaluation->achieved);
+        $this->assertNull($evaluation->achieved_at);
+
+        $this->withHeaders($headers)->patchJson("/api/goals/{$goal->id}", [
+            'calorie_target' => 1100,
+        ])->assertOk()->assertJsonPath('goal.calorie_target', 1100);
+
+        $this->assertDatabaseCount('daily_goal_evaluations', 1);
+        $evaluation->refresh();
+        $this->assertSame(1100, $evaluation->target_calories_snapshot);
+        $this->assertTrue($evaluation->achieved);
+        $this->assertNotNull($evaluation->achieved_at);
     }
 }

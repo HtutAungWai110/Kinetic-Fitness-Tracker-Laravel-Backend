@@ -16,9 +16,9 @@ uses **no sessions**; authenticated requests send a Sanctum bearer token.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/api/auth/register` | — | Register with email + password (sends a verification email) |
-| POST | `/api/auth/login` | — | Log in with email + password |
-| POST | `/api/auth/google` | — | Exchange a Google ID token for an API token |
+| POST | `/api/auth/register` | â€” | Register with email + password (sends a verification email) |
+| POST | `/api/auth/login` | â€” | Log in with email + password |
+| POST | `/api/auth/google` | â€” | Exchange a Google ID token for an API token |
 | GET | `/api/auth/user` | Bearer | Current user (includes `profile`) |
 | POST | `/api/auth/logout` | Bearer | Revoke the current token |
 | GET | `/api/profile` | Bearer | Date of birth, height, and weight |
@@ -27,6 +27,7 @@ uses **no sessions**; authenticated requests send a Sanctum bearer token.
 | GET | `/api/goals/resolved?date=YYYY-MM-DD` | Bearer | Active goal(s) for a date (precedence resolved) |
 | POST | `/api/goals` | Bearer | Create goal rule(s) |
 | GET | `/api/goals/{id}` | Bearer | Show a goal rule |
+| PUT/PATCH | `/api/goals/{id}` | Bearer | Update a goal rule (today's evaluation row is updated, not duplicated) |
 | DELETE | `/api/goals/{id}` | Bearer | Delete a goal rule |
 | GET | `/api/activities` | Bearer | List activity logs (`?date=YYYY-MM-DD`) |
 | POST | `/api/activities` | Bearer | Log an activity (recomputes daily summary) |
@@ -34,8 +35,8 @@ uses **no sessions**; authenticated requests send a Sanctum bearer token.
 | PUT/PATCH | `/api/activities/{id}` | Bearer | Update an activity log (recomputes) |
 | DELETE | `/api/activities/{id}` | Bearer | Delete an activity log (recomputes) |
 | GET | `/api/analytics/daily?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD` | Bearer | Daily breakdown with goals/activities |
-| GET | `/api/email/verify/{token}` | — | Verify an email address |
-| POST | `/api/email/resend` | — | Resend the verification link |
+| GET | `/api/email/verify/{token}` | â€” | Verify an email address |
+| POST | `/api/email/resend` | â€” | Resend the verification link |
 
 ### Auth payloads
 
@@ -45,7 +46,7 @@ uses **no sessions**; authenticated requests send a Sanctum bearer token.
 { "name": "Test User", "email": "test@example.com", "password": "Password123", "password_confirmation": "Password123" }
 ```
 
-`201 Created` — no API token until the email is verified:
+`201 Created` â€” no API token until the email is verified:
 
 ```json
 {
@@ -100,7 +101,7 @@ Unverified account:
 
 ### Profile payloads
 
-**Get** — `GET /api/profile`:
+**Get** â€” `GET /api/profile`:
 
 ```json
 { "profile": { "date_of_birth": "1995-06-15", "age": 31, "height": 175.5, "height_unit": "cm", "weight": 72.4 } }
@@ -112,7 +113,7 @@ No profile yet:
 { "profile": null }
 ```
 
-**Create / update** — `PUT` or `PATCH /api/profile`. All fields are optional on update;
+**Create / update** â€” `PUT` or `PATCH /api/profile`. All fields are optional on update;
 `height` and `height_unit` must be sent together.
 
 ```json
@@ -130,16 +131,16 @@ from `date_of_birth`.
 | Field | Rules |
 |-------|-------|
 | `date_of_birth` | `YYYY-MM-DD`; not in the future; within the last 120 years |
-| `height` | number; 30–300 when `height_unit` is `cm`, 12–120 when `in` |
+| `height` | number; 30â€“300 when `height_unit` is `cm`, 12â€“120 when `in` |
 | `height_unit` | `cm` or `in` |
-| `weight` | number, 1–500 (kilograms) |
+| `weight` | number, 1â€“500 (kilograms) |
 | `age` | read-only, derived from `date_of_birth` |
 
 Detailed behaviour: [`features/profile.md`](features/profile.md).
 
 ### Calorie goal payloads
 
-**Create** — `POST /api/goals` (single or bulk weekday via `day_of_weeks`):
+**Create** â€” `POST /api/goals` (single or bulk weekday via `day_of_weeks`):
 
 ```json
 { "goal_type": "default", "calorie_target": 2000, "effective_from": "2026-12-01" }
@@ -149,7 +150,7 @@ Detailed behaviour: [`features/profile.md`](features/profile.md).
 
 `201 Created`: `{ "goal": { "id": 1, "goal_type": "default", "day_of_week": null, "specific_date": null, "calorie_target": 2000, "effective_from": "2026-12-01", "effective_to": null, "created_at": "...", "updated_at": "..." } }`
 
-**Resolved** — `GET /api/goals/resolved?date=2026-12-04`:
+**Resolved** â€” `GET /api/goals/resolved?date=2026-12-04`:
 
 ```json
 { "date": "2026-12-04", "source_type": "specific_date", "goals": [ { "id": 3, "goal_type": "specific_date", "calorie_target": 1500, "...": "..." } ] }
@@ -160,7 +161,7 @@ Precedence: `specific_date` > `weekday` > `default`. Multiple goals per scope ar
 | Field | Rules |
 |-------|-------|
 | `goal_type` | required; `default`, `weekday`, or `specific_date` |
-| `day_of_week` | required for `weekday`; `0` (Sun) – `6` (Sat); prohibited otherwise |
+| `day_of_week` | required for `weekday`; `0` (Sun) â€“ `6` (Sat); prohibited otherwise |
 | `specific_date` | required for `specific_date`; `YYYY-MM-DD`; prohibited otherwise |
 | `calorie_target` | required integer, `1..50000` |
 | `effective_from` | optional `YYYY-MM-DD` (defaults to today) |
@@ -168,7 +169,7 @@ Precedence: `specific_date` > `weekday` > `default`. Multiple goals per scope ar
 
 ### Activity log payloads
 
-**Create** — `POST /api/activities`:
+**Create** â€” `POST /api/activities`:
 
 ```json
 {
@@ -176,20 +177,87 @@ Precedence: `specific_date` > `weekday` > `default`. Multiple goals per scope ar
   "activity_type": "running",
   "title": "Morning run",
   "duration_minutes": 30,
-  "calories_burned": 320,
+  "intensity": "steady",
   "metadata": { "distance_km": 5.2 },
   "started_at": "2026-12-04T07:00:00Z",
   "ended_at": "2026-12-04T07:30:00Z"
 }
 ```
 
-`201 Created`: `{ "activity": { "id": 1, "daily_summary_id": 1, "activity_date": "2026-12-04", "activity_type": "running", "title": "Morning run", "duration_minutes": 30, "calories_burned": 320, "metadata": {"distance_km": 5.2}, "started_at": "...", "ended_at": "...", "created_at": "...", "updated_at": "..." } }`
+- `activity_type` must be one of the 10 catalog types (`GET /api/activities/catalog`).
+- `calories_burned` is optional. When omitted (or `recalculate: true`), the server computes it from the user profile weight, `duration_minutes`, `activity_type`, `intensity` (or metadata-derived tier), and optional metadata.
+- When `calories_burned` is provided and `recalculate` is not `true`, the client value is authoritative (wearable/import case) but `met_value`/`intensity` are still resolved and snapshotted when inferable.
+- A weight-bearing profile is required for server computation; otherwise send `calories_burned` explicitly. The server returns a `422` on `calories_burned` when it cannot compute.
 
-`PATCH /api/activities/{id}` updates fields; `DELETE /api/activities/{id}` returns `{ "message": "Activity log deleted." }`. Mutations recompute the day's total and goal achievement snapshots atomically.
+`201 Created`:
+
+```json
+{
+  "activity": {
+    "id": 1,
+    "daily_summary_id": 1,
+    "activity_date": "2026-12-04",
+    "activity_type": "running",
+    "title": "Morning run",
+    "duration_minutes": 30,
+    "calories_burned": 315,
+    "met_value": 9.0,
+    "intensity": "steady",
+    "metadata": { "distance_km": 5.2 },
+    "started_at": "2026-12-04T07:00:00.000000Z",
+    "ended_at": "2026-12-04T07:30:00.000000Z",
+    "created_at": "...",
+    "updated_at": "..."
+  }
+}
+```
+
+`PATCH /api/activities/{id}` accepts the same fields (`sometimes`). Recalculation runs when an input that affects calories changes (`activity_type`, `duration_minutes`, `intensity`, `metadata`, or `recalculate: true`). A title-only edit does not rewrite historical calories.
+
+`DELETE /api/activities/{id}` returns `{ "message": "Activity log deleted." }`.
+
+Mutations run in a DB transaction: log write + `daily_activity_summaries.total_calories_burned` (`SUM(calories_burned)`) + `daily_goal_evaluations.achieved/achieved_at` recomputation.
+
+### Activity catalog
+
+**List supported activities** â€” `GET /api/activities/catalog` (Bearer token):
+
+Returns the 10 supported activity types, intensity tiers (with MET values and metadata thresholds), and the metadata schema for client forms. Also returns the default formula and clamp range (`met_min`/`met_max`, default 1.0â€“20.0). BMR-adjusted mode is off by default (`CALORIE_BMR_MODE=false`).
+
+### Routine (personalized weekday plan)
+
+Personalized weekly routine shortcuts. Each item belongs to a weekday (`day_of_week` 0=Sun..6=Sat) and stores the activity preset (type, title, duration, intensity, metadata, optional calories override, sort order).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/routines?day_of_week=` | List routine items (optionally filtered by weekday) |
+| POST | `/api/routines` | Create a routine item |
+| GET | `/api/routines/{id}` | Show one item |
+| PUT/PATCH | `/api/routines/{id}` | Update one item |
+| DELETE | `/api/routines/{id}` | Delete one item |
+| POST | `/api/routines/{id}/log` | Log this shortcut as a real activity (uses calorie engine) |
+
+**Create** â€” `POST /api/routines`:
+
+```json
+{
+  "day_of_week": 1,
+  "activity_type": "running",
+  "title": "Monday run",
+  "duration_minutes": 30,
+  "intensity": "medium",
+  "metadata": { "distance_km": 5 },
+  "sort_order": 1
+}
+```
+
+`201 Created`: `{ "routine_item": { "id": 1, "day_of_week": 1, "activity_type": "running", "title": "Monday run", "duration_minutes": 30, "intensity": "medium", "calories_burned": null, "metadata": {"distance_km":5}, "sort_order": 1, "created_at": "...", "updated_at": "..." } }`
+
+**Log shortcut** â€” `POST /api/routines/{id}/log` body `{ "activity_date": "2026-12-07" }` (date optional, defaults to today). Creates an `activity_log` from the preset, computes calories via the same engine/transaction/goal recomputation, and returns `{ "activity": { ... }, "routine_item": { ... } }`.
 
 ### Analytics payload
 
-**Daily breakdown** — `GET /api/analytics/daily?start_date=2026-12-01&end_date=2026-12-07` (max 90 days):
+**Daily breakdown** â€” `GET /api/analytics/daily?start_date=2026-12-01&end_date=2026-12-07` (max 90 days):
 
 ```json
 {
@@ -216,7 +284,7 @@ Detailed behaviour: [`features/calorie-goals.md`](features/calorie-goals.md).
 
 ### Email verification payloads
 
-**Verify** — `GET /api/email/verify/{token}` (the URL in the email):
+**Verify** â€” `GET /api/email/verify/{token}` (the URL in the email):
 
 ```json
 {
@@ -225,7 +293,7 @@ Detailed behaviour: [`features/calorie-goals.md`](features/calorie-goals.md).
 }
 ```
 
-Invalid, expired, or already-used token → `422` with `errors.token`.
+Invalid, expired, or already-used token â†’ `422` with `errors.token`.
 
 **Resend**
 
@@ -241,3 +309,4 @@ Detailed behaviour and security notes: [`features/auth.md`](features/auth.md),
 [`features/profile.md`](features/profile.md),
 [`features/calorie-goals.md`](features/calorie-goals.md), and
 [`features/email-verification.md`](features/email-verification.md).
+

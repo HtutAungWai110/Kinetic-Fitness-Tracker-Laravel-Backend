@@ -159,8 +159,12 @@ Windows Firewall and enable cleartext HTTP for development in the Android app
 | `PUT/PATCH` | `/api/profile` | Bearer | Create or update the profile |
 | `GET/POST` | `/api/goals` | Bearer | List/create calorie goal rules |
 | `GET` | `/api/goals/resolved?date=YYYY-MM-DD` | Bearer | Active goal(s) for a date |
-| `GET/POST` | `/api/activities` | Bearer | List/log activities (`?date=` filter) |
+| `GET` | `/api/activities/catalog` | Bearer | Activity catalog (10 types, MET tiers, metadata schema) |
+| `GET/POST` | `/api/activities` | Bearer | List/log activities (`?date=` filter; server computes calories) |
 | `PATCH/DELETE` | `/api/activities/{id}` | Bearer | Update/delete an activity (recomputes day) |
+| `GET/POST` | `/api/routines` | Bearer | List/create personalized weekday routine shortcuts |
+| `PATCH/DELETE` | `/api/routines/{id}` | Bearer | Update/delete a routine shortcut |
+| `POST` | `/api/routines/{id}/log` | Bearer | Log a routine shortcut as an activity |
 | `GET` | `/api/analytics/daily?start_date=&end_date=` | Bearer | Daily calories/goals/activities breakdown |
 | `GET` | `/api/email/verify/{token}` | - | Consume the emailed verification token |
 | `POST` | `/api/email/resend` | — | Send a new verification link |

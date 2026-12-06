@@ -1,16 +1,16 @@
 # Feature: Calorie Goals, Daily Summaries & Activity Tracking
 
 Implements the calorie-burn goal + daily activity tracking system for the Kinetic
-Android app. Adapted to this project’s conventions (Laravel 13, MySQL, bigint IDs,
+Android app. Adapted to this projectΓÇÖs conventions (Laravel 13, MySQL, bigint IDs,
 Sanctum, `/api` prefix).
 
 ## Goal rules (`user_calorie_goals`)
 
 Goal types and precedence for a local calendar date `D`:
 
-1. **`specific_date`** (highest) — one-off target for a date (`specific_date = D`)
-2. **`weekday`** — recurring target by weekday (`0 = Sunday ... 6 = Saturday`, Carbon `dayOfWeek`)
-3. **`default`** (lowest) — everyday baseline
+1. **`specific_date`** (highest) ΓÇö one-off target for a date (`specific_date = D`)
+2. **`weekday`** ΓÇö recurring target by weekday (`0 = Sunday ... 6 = Saturday`, Carbon `dayOfWeek`)
+3. **`default`** (lowest) ΓÇö everyday baseline
 
 Rules:
 - Multiple goals per scope/day are allowed (tiered milestones, e.g. 3000/5000/6000).
@@ -26,6 +26,7 @@ Rules:
 | GET | `/api/goals/resolved?date=YYYY-MM-DD` | Active resolved goals for a date |
 | POST | `/api/goals` | Create goal rule(s) (weekday supports `day_of_weeks[]`) |
 | GET | `/api/goals/{id}` | Show a goal rule |
+| PUT/PATCH | `/api/goals/{id}` | Update a goal rule |
 | DELETE | `/api/goals/{id}` | Delete a goal rule |
 
 Create example:
@@ -40,18 +41,20 @@ Resolved response:
 { "date": "2026-12-04", "source_type": "specific_date", "goals": [ { "id": 3, "goal_type": "specific_date", "calorie_target": 1500, "...": "..." } ] }
 ```
 
-When a goal is created for *today* and today’s summary exists and is not finalized, the
-service attaches a new evaluation snapshot for that goal (if it belongs to today’s resolved
+When a goal is created for *today* and todayΓÇÖs summary exists and is not finalized, the
+service attaches a new evaluation snapshot for that goal (if it belongs to todayΓÇÖs resolved
 set) and evaluates it immediately.
+
+When a goal is updated for *today* and today's summary exists and is not finalized, the service updates the existing evaluation snapshot row for that goal (no duplicate row), then recomputes achieved/achieved_at from the current total.
 
 ## Daily summaries & goal snapshots
 
-- `daily_activity_summaries` — one row per `(user_id, activity_date)` (local calendar date).
+- `daily_activity_summaries` ΓÇö one row per `(user_id, activity_date)` (local calendar date).
   Stores `total_calories_burned` (recomputed from activity logs) and `is_finalized`.
-- `daily_goal_evaluations` — frozen snapshots per summary. One row per
+- `daily_goal_evaluations` ΓÇö frozen snapshots per summary. One row per
   `(daily_summary_id, target_calories_snapshot)`. Stores `goal_rule_id`, `goal_source_type`,
   `achieved`, `achieved_at`.
-- Snapshots are seeded when a day’s summary is first initialized (or when a new today-goal is
+- Snapshots are seeded when a dayΓÇÖs summary is first initialized (or when a new today-goal is
   attached). Existing snapshots are not re-seeded, so changing future goals does not mutate
   past days.
 - `achieved_at` is set the first time `total_calories_burned >= target_calories_snapshot`; it
@@ -136,9 +139,9 @@ Key constraints:
 
 ## Tests
 
-- `tests/Feature/Api/Goal/CalorieGoalTest.php` — create/validate/resolve precedence, tiered goals
-- `tests/Feature/Api/Activity/ActivityLogTest.php` — transactional logging, recompute, goal-change isolation, multi-goal achieved_at, ownership
-- `tests/Feature/Api/Analytics/DailyAnalyticsTest.php` — range output, zero-activity days, validation
+- `tests/Feature/Api/Goal/CalorieGoalTest.php` ΓÇö create/validate/resolve precedence, tiered goals
+- `tests/Feature/Api/Activity/ActivityLogTest.php` ΓÇö transactional logging, recompute, goal-change isolation, multi-goal achieved_at, ownership
+- `tests/Feature/Api/Analytics/DailyAnalyticsTest.php` ΓÇö range output, zero-activity days, validation
 
 ## Follow-ups
 
